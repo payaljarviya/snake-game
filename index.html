@@ -209,6 +209,35 @@
   .dpad-right { grid-column: 3; grid-row: 2; }
   .dpad-down  { grid-column: 2; grid-row: 3; }
 
+  /* ── Level-up banner ─────────────────────────── */
+  .lvlup {
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    transform: translate(-50%, -50%) scale(0.7);
+    background: var(--purple);
+    color: #fff;
+    font-family: 'Playfair Display', serif;
+    font-size: 22px;
+    padding: 14px 32px;
+    border-radius: 999px;
+    white-space: nowrap;
+    pointer-events: none;
+    opacity: 0;
+    transition: none;
+    z-index: 10;
+  }
+  .lvlup.show {
+    animation: lvlpop .9s ease forwards;
+  }
+  @keyframes lvlpop {
+    0%   { opacity: 0; transform: translate(-50%,-50%) scale(0.7); }
+    20%  { opacity: 1; transform: translate(-50%,-50%) scale(1.08); }
+    45%  { opacity: 1; transform: translate(-50%,-50%) scale(1);    }
+    75%  { opacity: 1; transform: translate(-50%,-50%) scale(1);    }
+    100% { opacity: 0; transform: translate(-50%,-50%) scale(1);    }
+  }
+
   /* ── Footer hint ──────────────────────────────── */
   .hint {
     font-size: 12px;
@@ -257,6 +286,9 @@
       <button class="btn" id="restartBtn">Try Again</button>
     </div>
 
+    <!-- Level-up banner -->
+    <div class="lvlup hidden" id="lvlupBanner"></div>
+
     <!-- Pause overlay -->
     <div class="overlay hidden" id="pauseOverlay">
       <div class="ov-emoji">⏸</div>
@@ -295,12 +327,15 @@ const H     = ROWS * CELL;
 
 // Level thresholds [score needed, ms per tick]
 const LEVELS = [
-  { score:  0, ms: 150, label: 'Level 1' },
-  { score: 10, ms: 130, label: 'Level 2' },
-  { score: 25, ms: 110, label: 'Level 3' },
-  { score: 45, ms:  90, label: 'Level 4' },
-  { score: 70, ms:  70, label: 'Level 5' },
-  { score:100, ms:  55, label: 'Level 6' },
+  { score:  0, ms: 320, label: 'Level 1', tag: 'Beginner'   },
+  { score:  5, ms: 270, label: 'Level 2', tag: 'Easy'        },
+  { score: 12, ms: 220, label: 'Level 3', tag: 'Getting there' },
+  { score: 22, ms: 180, label: 'Level 4', tag: 'Warming up'  },
+  { score: 35, ms: 145, label: 'Level 5', tag: 'Medium'      },
+  { score: 52, ms: 115, label: 'Level 6', tag: 'Fast!'       },
+  { score: 73, ms:  88, label: 'Level 7', tag: 'Very fast!'  },
+  { score: 99, ms:  65, label: 'Level 8', tag: 'Danger zone' },
+  { score:130, ms:  48, label: 'Level 9', tag: '🔥 MAX'       },
 ];
 
 // ── Canvas setup ──────────────────────────────────────────────────────────────
@@ -336,7 +371,18 @@ function getLevelIdx(s) {
   return 0;
 }
 
-function updateUI() {
+let lvlupTimer = null;
+function showLevelUp(cur) {
+  const banner = document.getElementById('lvlupBanner');
+  banner.textContent = cur.label + ' — ' + cur.tag;
+  banner.classList.remove('show', 'hidden');
+  void banner.offsetWidth; // reflow to restart animation
+  banner.classList.add('show');
+  if (lvlupTimer) clearTimeout(lvlupTimer);
+  lvlupTimer = setTimeout(() => banner.classList.remove('show'), 950);
+}
+
+function updateUI(prevIdx) {
   document.getElementById('scoreDisplay').textContent = score;
   if (score > best) {
     best = score;
@@ -353,10 +399,15 @@ function updateUI() {
   if (next) {
     const prog = ((score - cur.score) / (next.score - cur.score)) * 100;
     document.getElementById('levelFill').style.width = prog + '%';
-    document.getElementById('nextLabel').textContent = next.label + ' at ' + next.score + ' pts';
+    document.getElementById('nextLabel').textContent = 'Lv ' + (idx+2) + ' at ' + next.score + ' pts';
   } else {
     document.getElementById('levelFill').style.width = '100%';
-    document.getElementById('nextLabel').textContent = 'Max speed!';
+    document.getElementById('nextLabel').textContent = '🔥 MAX SPEED';
+  }
+
+  // Show level-up banner when level changes
+  if (prevIdx !== undefined && idx > prevIdx) {
+    showLevelUp(cur);
   }
 }
 
@@ -403,13 +454,14 @@ function tick() {
   snake.unshift(head);
 
   if (head.x === food.x && head.y === food.y) {
+    const prevIdx = getLevelIdx(score);
     score++;
     ate = true;
     food = spawnFood(snake);
-    updateUI();
+    updateUI(prevIdx);
     // Recalculate speed when level changes
     const newIdx = getLevelIdx(score);
-    if (newIdx !== getLevelIdx(score - 1)) resetInterval();
+    if (newIdx !== prevIdx) resetInterval();
   } else {
     ate = false;
     snake.pop();
